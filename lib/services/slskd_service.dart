@@ -142,9 +142,8 @@ class SlskdService {
   }
 
   Future<List<SlskdRemoteFile>> search(String query) async {
-    final search =
-        await _post('/searches', {'searchText': query, 'searchTimeout': 5, 'responseLimit': 20, 'fileLimit': 200})
-            as Map<String, dynamic>;
+    // Let slskd apply its normal search limits and filters, matching the web UI.
+    final search = await _post('/searches', {'searchText': query}) as Map<String, dynamic>;
     final id = search['id'] as String?;
     if (id == null) {
       throw const FormatException('slskd did not return a search ID.');
@@ -169,7 +168,7 @@ class SlskdService {
 
       final currentSearch = await _get('/searches/$id') as Map<String, dynamic>;
       complete = currentSearch['isComplete'] as bool? ?? false;
-      if (!complete && DateTime.now().difference(startedAt) < const Duration(seconds: 15)) {
+      if (!complete && DateTime.now().difference(startedAt) < const Duration(seconds: 30)) {
         await Future<void>.delayed(const Duration(milliseconds: 900));
       } else {
         break;
