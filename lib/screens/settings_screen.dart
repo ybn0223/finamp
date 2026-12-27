@@ -15,6 +15,7 @@ import 'package:finamp/screens/layout_settings_screen.dart';
 import 'package:finamp/screens/network_settings_screen.dart';
 import 'package:finamp/screens/playback_reporting_settings_screen.dart';
 import 'package:finamp/screens/quick_settings_screen.dart';
+import 'package:finamp/screens/slskd_settings_screen.dart';
 import 'package:finamp/screens/transcoding_settings_screen.dart';
 import 'package:finamp/screens/view_selector.dart';
 import 'package:finamp/screens/volume_normalization_settings_screen.dart';
@@ -158,6 +159,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             leading: const Icon(Icons.download),
             title: Text(AppLocalizations.of(context)!.downloadSettings),
             onTap: () => Navigator.of(context).pushNamed(DownloadsSettingsScreen.routeName),
+          ),
+          ListTile(
+            leading: const Icon(Icons.library_music),
+            title: const Text("Soulseek downloads"),
+            onTap: () => Navigator.of(context).pushNamed(SlskdSettingsScreen.routeName),
           ),
           ListTile(
             leading: const Icon(Icons.wifi),
