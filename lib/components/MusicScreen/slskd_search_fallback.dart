@@ -140,6 +140,33 @@ class _SlskdSearchPanelState extends ConsumerState<SlskdSearchPanel> {
     }
   }
 
+  Future<void> _deleteDownload(String key, SlskdDownload download) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete downloaded file?'),
+        content: Text('This permanently deletes “${download.filename.split(RegExp(r'[/\\]')).last}” from slskd.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton.tonal(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (shouldDelete != true) return;
+
+    try {
+      await _service.deleteDownload(download.id);
+      if (!mounted) return;
+      setState(() {
+        _downloads.remove(key);
+        _results.removeWhere((file) => file.key == key);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Downloaded file deleted.')));
+    } catch (error) {
+      if (mounted) setState(() => _error = _errorMessage(error));
+    }
+  }
+
   Future<void> _preview(SlskdDownload download) async {
     await showDialog<void>(
       context: context,
@@ -150,6 +177,11 @@ class _SlskdSearchPanelState extends ConsumerState<SlskdSearchPanel> {
   String _formatSize(int size) {
     if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(0)} KB';
     return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  String _formatTrackDuration(int seconds) {
+    final duration = Duration(seconds: seconds);
+    return '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
   }
 
   String _errorMessage(Object error) => error.toString().replaceFirst('Exception: ', '');
@@ -199,9 +231,10 @@ class _SlskdSearchPanelState extends ConsumerState<SlskdSearchPanel> {
                     final download = _downloads[file.key];
                     return ListTile(
                       dense: true,
-                      title: Text(file.filename, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      title: Text(file.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text(
                         '${file.username} · ${_formatSize(file.size)}'
+                        '${file.lengthSeconds == null ? '' : ' · ${_formatTrackDuration(file.lengthSeconds!)}'}'
                         '${file.bitRate == null ? '' : ' · ${file.bitRate} kbps'}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -230,13 +263,18 @@ class _SlskdSearchPanelState extends ConsumerState<SlskdSearchPanel> {
             onPressed: () => _preview(download),
             icon: const Icon(Icons.play_circle_outline),
           ),
-          if (!download.approved)
+          if (!download.approved) ...[
+            IconButton(
+              tooltip: 'Delete downloaded file',
+              onPressed: () => _deleteDownload(file.key, download),
+              icon: const Icon(Icons.delete_outline),
+            ),
             IconButton(
               tooltip: 'Approve into Jellyfin music',
               onPressed: () => _approve(download),
               icon: const Icon(Icons.library_add_check),
-            )
-          else
+            ),
+          ] else
             const Icon(Icons.check_circle, size: 20),
         ],
       );
@@ -305,18 +343,63 @@ class _SlskdPreviewDialogState extends State<_SlskdPreviewDialog> {
           ? Text(_error!)
           : !_ready
           ? const SizedBox(height: 70, child: Center(child: CircularProgressIndicator()))
-          : StreamBuilder<PlayerState>(
-              stream: _player.playerStateStream,
-              builder: (context, snapshot) {
-                final playing = snapshot.data?.playing ?? false;
-                return IconButton.filled(
-                  onPressed: () => playing ? _player.pause() : _player.play(),
-                  icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                  iconSize: 34,
+          : StreamBuilder<Duration?>(
+              stream: _player.durationStream,
+              builder: (context, durationSnapshot) {
+                final duration = durationSnapshot.data ?? Duration.zero;
+                final durationMs = duration.inMilliseconds;
+                return StreamBuilder<Duration>(
+                  stream: _player.positionStream,
+                  initialData: Duration.zero,
+                  builder: (context, positionSnapshot) {
+                    final position = positionSnapshot.data ?? Duration.zero;
+                    final positionMs = position.inMilliseconds.clamp(0, durationMs);
+                    final sliderValue = durationMs == 0 ? 0.0 : positionMs / durationMs;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            StreamBuilder<PlayerState>(
+                              stream: _player.playerStateStream,
+                              builder: (context, playerSnapshot) {
+                                final playing = playerSnapshot.data?.playing ?? false;
+                                return IconButton.filled(
+                                  onPressed: () => playing ? _player.pause() : _player.play(),
+                                  icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                                  iconSize: 30,
+                                );
+                              },
+                            ),
+                            Expanded(
+                              child: Slider(
+                                value: sliderValue.toDouble().clamp(0.0, 1.0),
+                                onChanged: durationMs <= 0
+                                    ? null
+                                    : (value) => _player.seek(Duration(milliseconds: (value * durationMs).round())),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            Text(_formatPlaybackDuration(position)),
+                            const Spacer(),
+                            Text(_formatPlaybackDuration(duration)),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 );
               },
             ),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
     );
+  }
+
+  String _formatPlaybackDuration(Duration duration) {
+    final totalSeconds = duration.inSeconds;
+    return '${totalSeconds ~/ 60}:${(totalSeconds % 60).toString().padLeft(2, '0')}';
   }
 }

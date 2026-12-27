@@ -13,6 +13,7 @@ class SlskdRemoteFile {
     required this.size,
     this.bitRate,
     this.sampleRate,
+    this.lengthSeconds,
   });
 
   final String username;
@@ -20,6 +21,12 @@ class SlskdRemoteFile {
   final int size;
   final int? bitRate;
   final int? sampleRate;
+  final int? lengthSeconds;
+
+  String get displayName {
+    final name = filename.split(RegExp(r'[/\\]')).last;
+    return name.isEmpty ? filename : name;
+  }
 
   String get key => '$username\u0000$filename';
 
@@ -30,6 +37,7 @@ class SlskdRemoteFile {
       size: (json['size'] as num?)?.toInt() ?? 0,
       bitRate: (json['bitRate'] as num?)?.toInt(),
       sampleRate: (json['sampleRate'] as num?)?.toInt(),
+      lengthSeconds: (json['length'] as num?)?.toInt(),
     );
   }
 }
@@ -127,6 +135,11 @@ class SlskdService {
     return _decode(response);
   }
 
+  Future<void> _delete(String path) async {
+    final response = await _client.delete(_uri(path), headers: _headers);
+    _decode(response);
+  }
+
   Map<String, String> get _headers => {'Content-Type': 'application/json', 'Authorization': 'Bearer $_token'};
 
   dynamic _decode(http.Response response) {
@@ -209,6 +222,10 @@ class SlskdService {
 
   Future<void> approve(String id) async {
     await _post('/files/downloads/$id/approve', const {});
+  }
+
+  Future<void> deleteDownload(String id) async {
+    await _delete('/files/downloads/$id');
   }
 
   Future<void> refreshJellyfinLibrary() async {
